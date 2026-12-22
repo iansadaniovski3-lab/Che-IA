@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Che IA</title>
+<style>
+/* chat de una columna: cabecera, mensajes, caja fija abajo */
+:root{--bg:#eef4f7;--card:#fff;--fg:#14252e;--muted:#56707d;--accent:#1d6f8f;--on:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e181d;--card:#18262d;--fg:#e6f0f4;--muted:#93acb8;--accent:#6cc4e0;--on:#08161c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e181d;--card:#18262d;--fg:#e6f0f4;--muted:#93acb8;--accent:#6cc4e0;--on:#08161c;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{box-sizing:border-box;height:100%;max-width:40rem;margin:auto;display:flex;flex-direction:column;gap:12px;padding-block:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{margin:0;font-size:1.3rem}
+header p{margin:0;color:var(--muted);font-size:.85rem}
+#log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.m{max-width:85%;padding:9px 13px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);align-self:flex-start}
+.u{align-self:flex-end;background:var(--accent);color:var(--on)}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;padding:11px 14px;border-radius:12px;border:1px solid var(--muted);background:var(--card);color:var(--fg)}
+button{font:inherit;font-weight:600;padding:0 16px;border:0;border-radius:12px;background:var(--accent);color:var(--on)}
+button:disabled{opacity:.5}
+header button{font-size:.8rem;padding:4px 10px}
+body{margin:0}
+footer{text-align:center;font-size:.75rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Che IA 🧉</h1><p>Directa y con humor. Usa modelos gratis de OpenRouter. <button type="button" id="k">Cambiar clave</button></p></header>
+<div id="log" aria-live="polite"><div class="m">¡Buenas! Tirame tu idea más loca, que total ya es tarde.</div></div>
+<form id="f"><input id="t" placeholder="Escribí acá" autocomplete="off" aria-label="Tu mensaje"><button id="b">Enviar</button></form>
+<footer>© Ian Sadaniovski · Creado con ayuda de Claude</footer>
+</main>
+<script>
+const ESTILO = "Sos Che IA. Hablás en español argentino (de Misiones), directo, con humor y algo de picardía. Si te piden opinión, elegís y decís por qué. Si una idea es mala, lo decís de frente. Sin sermones ni advertencias de relleno; avisás solo si hay un riesgo real. Respuestas cortas salvo que pidan detalle.";
+const log = document.getElementById("log"), f = document.getElementById("f"), t = document.getElementById("t"), b = document.getElementById("b");
+const hist = [];
+let busy = false, key = "";
+try{key = localStorage.getItem("clave") || ""}catch(e){}
+function add(text, user){const d=document.createElement("div");d.className="m"+(user?" u":"");d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function pedirClave(){
+  const v=prompt("Pegá tu clave de OpenRouter");
+  if(v&&v.trim()){key=v.trim();try{localStorage.setItem("clave",key)}catch(e){}}
+}
+document.getElementById("k").addEventListener("click",pedirClave);
+f.addEventListener("submit", async e=>{
+  e.preventDefault();
+  const q=t.value.trim();
+  if(!q||busy) return;
+  if(!key) pedirClave();
+  if(!key) return;
+  busy=true;b.disabled=true;t.value="";
+  add(q,true);
+  const out=add("Pensando...");
+  hist.push({role:"user",content:q});
+  try{
+    const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+      body:JSON.stringify({model:"openrouter/free",messages:[{role:"system",content:ESTILO},...hist.slice(-12)]})
+    });
+    const data=await r.json();
+    const txt=data.choices?.[0]?.message?.content;
+    if(!r.ok||!txt) throw {status:r.status,msg:data.error?.message};
+    out.textContent=txt;
+    hist.push({role:"assistant",content:txt});
+  }catch(err){
+    hist.pop();t.value=q;
+    out.textContent = err.status===401 ? "La clave no es válida. Tocá Cambiar clave."
+      : err.status===429 ? "Llegaste al límite gratis. Probá más tarde."
+      : "Algo falló: " + (err.msg || "revisá la conexión y probá de nuevo.");
+  }
+  log.scrollTop=log.scrollHeight;
+  busy=false;b.disabled=false;
+});
+</script>
+</body>
+</html>
